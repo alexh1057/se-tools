@@ -1,0 +1,6 @@
+{
+  "name": "SE Lookups",
+  "shortName": "Lookups",
+  "description": "Structural engineering reference data and unit conversions (EC2, UK).",
+  "icon": { "letter": "L", "bg": "#1f6feb", "fg": "#ffffff" }
+}

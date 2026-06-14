@@ -1,0 +1,122 @@
+// App shell: builds the header, bottom navigation, and main mount point, wires
+// up the router, and registers the service worker. Shared by every app so they
+// look and navigate consistently.
+//
+// Also exports small DOM helpers used by page modules to build forms and result
+// tables without any framework.
+
+import { Router } from './router.js';
+
+export function createApp({ title, pages, swPath = './sw.js' }) {
+  document.title = title;
+  const root = document.getElementById('app');
+  root.innerHTML = `
+    <header class="app-header"><h1>${title}</h1></header>
+    <main id="view" class="view"></main>
+    <nav class="tabbar" id="tabbar"></nav>
+  `;
+  const view = root.querySelector('#view');
+  const tabbar = root.querySelector('#tabbar');
+
+  tabbar.innerHTML = pages
+    .map((p) => `<a class="tab" href="#/${p.id}" data-id="${p.id}"><span class="tab-icon">${p.icon || ''}</span><span>${p.label}</span></a>`)
+    .join('');
+
+  const router = new Router(pages, (page) => {
+    view.innerHTML = '';
+    view.scrollTop = 0;
+    tabbar.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.id === page.id));
+    page.render(view);
+  });
+  router.start();
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => navigator.serviceWorker.register(swPath).catch(() => {}));
+  }
+  return router;
+}
+
+// ---- DOM helpers -----------------------------------------------------------
+
+export function el(tag, attrs = {}, children = []) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') node.className = v;
+    else if (k === 'html') node.innerHTML = v;
+    else if (k.startsWith('on') && typeof v === 'function') node.addEventListener(k.slice(2), v);
+    else if (v != null) node.setAttribute(k, v);
+  }
+  for (const c of [].concat(children)) {
+    if (c == null) continue;
+    node.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
+  }
+  return node;
+}
+
+export function card(titleText, children) {
+  return el('section', { class: 'card' }, [titleText ? el('h2', {}, titleText) : null, ...[].concat(children)]);
+}
+
+// A labelled number input row. spec: { key, label, value, units, step }.
+export function numberField(spec, state, onInput) {
+  const input = el('input', {
+    type: 'number',
+    inputmode: 'decimal',
+    step: spec.step || 'any',
+    value: state[spec.key] ?? spec.value ?? '',
+    oninput: (e) => {
+      const v = e.target.value;
+      state[spec.key] = v === '' ? '' : Number(v);
+      onInput && onInput();
+    },
+  });
+  return el('label', { class: 'field' }, [
+    el('span', { class: 'field-label' }, spec.label),
+    el('span', { class: 'field-input' }, [input, spec.units ? el('span', { class: 'field-units' }, spec.units) : null]),
+  ]);
+}
+
+export function selectField(spec, state, onInput) {
+  const select = el('select', {
+    onchange: (e) => {
+      state[spec.key] = spec.numeric ? Number(e.target.value) : e.target.value;
+      onInput && onInput();
+    },
+  }, spec.options.map((o) => {
+    const val = typeof o === 'object' ? o.value : o;
+    const lab = typeof o === 'object' ? o.label : o;
+    return el('option', { value: val, selected: String(state[spec.key] ?? spec.value) === String(val) ? 'selected' : null }, String(lab));
+  }));
+  return el('label', { class: 'field' }, [el('span', { class: 'field-label' }, spec.label), el('span', { class: 'field-input' }, select)]);
+}
+
+// Render a CalcResult record list as a results table.
+export function resultsTable(records) {
+  const rows = records.map((r) => el('tr', { class: `style-${r.style || 'output'}` }, [
+    el('td', { class: 'r-sym' }, r.symbol || ''),
+    el('td', { class: 'r-desc' }, r.description || ''),
+    el('td', { class: 'r-val' }, fmt(r.value, r.numfmt)),
+    el('td', { class: 'r-units' }, r.units || ''),
+  ]));
+  return el('table', { class: 'results' }, [
+    el('thead', {}, el('tr', {}, [el('th', {}, ''), el('th', {}, 'Quantity'), el('th', {}, 'Value'), el('th', {}, 'Units')])),
+    el('tbody', {}, rows),
+  ]);
+}
+
+export function checksList(checks) {
+  return el('ul', { class: 'checks' }, checks.map((c) =>
+    el('li', { class: c.pass ? 'pass' : 'fail' }, c.message)));
+}
+
+export function checklist(title, items) {
+  return card(title, el('ul', { class: 'todo' }, items.map((i) => el('li', {}, i))));
+}
+
+// Format a number per a simple Excel-style numfmt (decimals / scientific).
+export function fmt(v, numfmt = '0.00') {
+  if (typeof v !== 'number' || !isFinite(v)) return String(v ?? '');
+  if (numfmt.includes('E')) return v.toExponential(2);
+  const dp = (numfmt.split('.')[1] || '').length;
+  return v.toLocaleString(undefined, { minimumFractionDigits: dp, maximumFractionDigits: dp });
+}

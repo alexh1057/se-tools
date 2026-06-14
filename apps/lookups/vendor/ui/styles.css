@@ -1,0 +1,125 @@
+:root {
+  --bg: #0f1419;
+  --surface: #1a2129;
+  --surface-2: #232c36;
+  --text: #e6edf3;
+  --muted: #93a1ad;
+  --accent: #2f81f7;
+  --accent-2: #1f6feb;
+  --pass: #2ea043;
+  --fail: #f85149;
+  --input-y: #3a3416;   /* user input (yellow-ish) */
+  --input-o: #3a2a16;   /* from standard (orange-ish) */
+  --output: #16303a;    /* formula output (blue-ish) */
+  --border: #30363d;
+  --radius: 12px;
+  --tap: 48px;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+#app { max-width: 720px; margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; }
+
+.app-header {
+  position: sticky; top: 0; z-index: 10;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: calc(env(safe-area-inset-top) + 12px) 16px 12px;
+}
+.app-header h1 { margin: 0; font-size: 18px; font-weight: 650; }
+
+.view { flex: 1; padding: 12px 12px 88px; overflow-y: auto; }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px;
+  margin: 0 0 12px;
+}
+.card h2 { margin: 0 0 10px; font-size: 15px; color: var(--accent); font-weight: 600; }
+
+/* Tab bar */
+.tabbar {
+  position: fixed; bottom: 0; left: 0; right: 0;
+  display: flex; justify-content: space-around;
+  background: var(--surface); border-top: 1px solid var(--border);
+  padding-bottom: env(safe-area-inset-bottom);
+  max-width: 720px; margin: 0 auto;
+}
+.tab {
+  flex: 1; text-align: center; padding: 8px 4px;
+  color: var(--muted); text-decoration: none;
+  font-size: 11px; min-height: var(--tap);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+}
+.tab.active { color: var(--accent); }
+.tab-icon { font-size: 20px; line-height: 1; }
+
+/* Fields */
+.field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+.field-label { font-size: 13px; color: var(--muted); }
+.field-input { display: flex; align-items: stretch; gap: 8px; }
+.field input, .field select {
+  flex: 1; min-height: var(--tap);
+  background: var(--surface-2); color: var(--text);
+  border: 1px solid var(--border); border-radius: 10px;
+  padding: 0 12px; font-size: 16px;
+}
+.field input:focus, .field select:focus { outline: 2px solid var(--accent); border-color: var(--accent); }
+.field-units { display: flex; align-items: center; color: var(--muted); font-size: 14px; min-width: 44px; }
+
+/* Buttons */
+button.btn {
+  width: 100%; min-height: var(--tap);
+  background: var(--accent-2); color: #fff; border: none; border-radius: 10px;
+  font-size: 16px; font-weight: 600; margin-top: 4px;
+}
+button.btn.secondary { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+
+/* Results table */
+.results { width: 100%; border-collapse: collapse; font-size: 13px; }
+.results th { text-align: left; color: var(--muted); font-weight: 500; padding: 6px 6px; border-bottom: 1px solid var(--border); }
+.results td { padding: 7px 6px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.results .r-sym { font-weight: 600; white-space: nowrap; }
+.results .r-val { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.results .r-units { color: var(--muted); white-space: nowrap; }
+.results tr.style-input_y .r-val { color: #e3c94e; }
+.results tr.style-input_o .r-val { color: #e0913f; }
+.results tr.style-output .r-val { color: #58a6ff; font-weight: 600; }
+
+/* Checks */
+.checks { list-style: none; padding: 0; margin: 10px 0 0; }
+.checks li { padding: 8px 10px; border-radius: 8px; margin-bottom: 6px; font-size: 13px; }
+.checks li.pass { background: rgba(46,160,67,.15); border-left: 3px solid var(--pass); }
+.checks li.fail { background: rgba(248,81,73,.15); border-left: 3px solid var(--fail); }
+
+/* Checklist / TBC */
+.todo { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
+.todo li { margin-bottom: 6px; }
+
+/* Launcher grid (home) */
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.grid a {
+  display: flex; flex-direction: column; gap: 6px; text-decoration: none;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 18px 14px; color: var(--text); min-height: 96px;
+}
+.grid a .big { font-size: 28px; }
+.grid a .lbl { font-weight: 600; }
+.grid a .sub { font-size: 12px; color: var(--muted); }
+
+/* Lookup data tables */
+.data { width: 100%; border-collapse: collapse; font-size: 13px; }
+.data th, .data td { padding: 7px 8px; border-bottom: 1px solid var(--border); text-align: right; }
+.data th:first-child, .data td:first-child { text-align: left; }
+.data th { color: var(--muted); font-weight: 500; position: sticky; top: 0; background: var(--surface); }
+
+.hint { color: var(--muted); font-size: 12px; margin: 4px 0 0; }
