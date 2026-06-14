@@ -1,5 +1,5 @@
 import { calcView } from './_form.js';
-import { columnSlenderness, columnMoment } from '../vendor/lib/ec2.js';
+import { columnSlenderness, columnMoment, columnReinfCheck } from '../vendor/lib/ec2.js';
 import { BAR_SIZES, areaProvided } from '../vendor/lib/rebar.js';
 import { CONCRETE_CLASSES } from '../vendor/lib/materials.js';
 
@@ -41,20 +41,23 @@ export const columnPage = {
         const d = s.h - (s.cnom + s.philink + s.phimain / 2);
         const slen = columnSlenderness({ ...s, As, alphaCC: 1.0 });
         const mom = columnMoment({ ...s, d }, slen.values);
+        const reinf = columnReinfCheck({ NEd: s.NEd, fyd: slen.values.fyd, Ac: slen.values.Ac, As });
         return {
           records: [
             ...slen.records,
             ...mom.records,
+            { name: 'Asprov', description: `Reinforcement provided, As,prov = 2 x ${s.nface} x bar area`, symbol: 'A_s,prov', value: As, units: 'mm2', style: 'output', numfmt: '0' },
+            ...reinf.records,
           ],
           checks: [
             ...slen.checks,
-            { pass: As > 0, message: `Trial reinforcement: 2 × ${s.nface}φ${s.phimain} = ${As.toFixed(0)} mm² (d = ${d.toFixed(0)} mm)` },
+            { pass: true, message: `Trial reinforcement: 2 × ${s.nface}φ${s.phimain} = ${As.toFixed(0)} mm² (d = ${d.toFixed(0)} mm)` },
+            ...reinf.checks,
           ],
         };
       },
       todo: [
         'Check section capacity against (NEd, MEd) using an N-M interaction diagram — not computed here.',
-        'Min/max reinforcement: As,min = max(0.10·NEd/fyd, 0.002·Ac); As,max = 0.04·Ac (Cl. 9.5.2).',
         'Link spacing ≤ min(20·φmain, b, 400 mm) (Cl. 9.5.3); confirm link diameter ≥ max(6, φmain/4).',
         'Confirm effective length factor against actual end restraints.',
         'Confirm effective creep ratio φef (assumed 2.0) for 2nd-order moment (Annex B).',

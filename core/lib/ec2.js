@@ -40,6 +40,76 @@ export function beamFlexure(inp) {
 }
 
 // ---------------------------------------------------------------------------
+// Reinforcement provided vs required, e.g. As,prov >= max(As,req, As,min).
+// Inputs: Asreq, Asmin, Asprov (consistent units - mm2 or mm2/m).
+// ---------------------------------------------------------------------------
+export function reinforcementCheck(inp) {
+  const { Asreq, Asmin, Asprov, units = 'mm2' } = inp;
+  const Asgovern = Math.max(Asreq, Asmin);
+  const util = Asprov > 0 ? Asgovern / Asprov : Infinity;
+  const pass = Asprov >= Asgovern;
+
+  const values = { Asgovern, util, pass };
+  const records = [
+    rec('Asprov', 'Reinforcement provided, As,prov', 'A_s,prov', Asprov, units, { style: 'output', numfmt: '0' }),
+  ];
+  const checks = [
+    check(pass, pass
+      ? `PASS - As,prov (${Asprov.toFixed(0)} ${units}) >= max(As,req, As,min) (${Asgovern.toFixed(0)} ${units}); utilisation = ${(util * 100).toFixed(0)}%`
+      : `FAIL - As,prov (${Asprov.toFixed(0)} ${units}) < max(As,req, As,min) (${Asgovern.toFixed(0)} ${units}); increase bar size/number or reduce spacing`),
+  ];
+  return { values, records, checks };
+}
+
+// ---------------------------------------------------------------------------
+// Clear horizontal spacing between bars in a single layer, EC2 Cl. 8.2.
+// Inputs: b (mm), cnom (mm), philink (mm), phimain (mm), nmain (bars in layer).
+// Minimum clear spacing = max(phimain, dg + 5, 20 mm); aggregate size dg not
+// modelled, so 20 mm governs unless phimain is larger.
+// ---------------------------------------------------------------------------
+export function barSpacingCheck(inp) {
+  const { b, cnom, philink, phimain, nmain } = inp;
+  const smin = Math.max(phimain, 20);
+  const avail = b - 2 * cnom - 2 * philink - nmain * phimain;
+  const clear = nmain > 1 ? avail / (nmain - 1) : avail;
+  const pass = clear >= smin;
+
+  const values = { clear, smin, pass };
+  const records = [
+    rec('sclear', 'Clear spacing between bars (single layer), s_clear', 's_clear', clear, 'mm', { ref: 'EC2 Cl. 8.2', style: 'output', numfmt: '0' }),
+  ];
+  const checks = [
+    check(pass, pass
+      ? `PASS - clear bar spacing (${clear.toFixed(0)} mm) >= minimum (${smin.toFixed(0)} mm)`
+      : `FAIL - clear bar spacing (${clear.toFixed(0)} mm) < minimum (${smin.toFixed(0)} mm); reduce bar size/number, use two layers, or increase b`),
+  ];
+  return { values, records, checks };
+}
+
+// ---------------------------------------------------------------------------
+// Column longitudinal reinforcement limits, EC2 Cl. 9.5.2.
+// Inputs: NEd (kN), fyd (N/mm2), Ac (mm2), As (mm2 provided).
+// ---------------------------------------------------------------------------
+export function columnReinfCheck(inp) {
+  const { NEd, fyd, Ac, As } = inp;
+  const Asmin = Math.max((0.10 * (NEd * 1000)) / fyd, 0.002 * Ac);
+  const Asmax = 0.04 * Ac;
+  const pass = As >= Asmin && As <= Asmax;
+
+  const values = { Asmin, Asmax, pass };
+  const records = [
+    rec('AsminCol', 'Min longitudinal reinf, As,min = max(0.10.NEd/fyd, 0.002.Ac)', 'A_s,min', Asmin, 'mm2', { ref: 'EC2 Cl. 9.5.2', numfmt: '0' }),
+    rec('AsmaxCol', 'Max longitudinal reinf, As,max = 0.04.Ac (outside laps)', 'A_s,max', Asmax, 'mm2', { ref: 'EC2 Cl. 9.5.2', numfmt: '0' }),
+  ];
+  const checks = [
+    check(pass, pass
+      ? `PASS - As,prov (${As.toFixed(0)} mm2) within As,min..As,max (${Asmin.toFixed(0)}..${Asmax.toFixed(0)} mm2)`
+      : `FAIL - As,prov (${As.toFixed(0)} mm2) outside As,min..As,max (${Asmin.toFixed(0)}..${Asmax.toFixed(0)} mm2)`),
+  ];
+  return { values, records, checks };
+}
+
+// ---------------------------------------------------------------------------
 // Min tension reinforcement, EC2 Cl. 9.2.1.1.
 // ---------------------------------------------------------------------------
 export function minFlexReinf(inp) {

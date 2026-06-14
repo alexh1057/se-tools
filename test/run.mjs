@@ -3,9 +3,9 @@
 // hand-calculated expected values using the same default inputs as the Python
 // examples in examples/rc_beam and examples/rc_column. Run: node pwa/test/run.mjs
 
-import { beamFlexure, beamShear, minFlexReinf, columnSlenderness, columnMoment, anchorage } from '../core/lib/ec2.js';
+import { beamFlexure, beamShear, minFlexReinf, columnSlenderness, columnMoment, anchorage, reinforcementCheck, barSpacingCheck, columnReinfCheck } from '../core/lib/ec2.js';
 import { convert } from '../core/lib/units.js';
-import { barArea, areaPerMetre, minLinkDiameter } from '../core/lib/rebar.js';
+import { barArea, areaPerMetre, areaProvided, minLinkDiameter } from '../core/lib/rebar.js';
 
 let pass = 0, fail = 0;
 function approx(name, got, want, tol = 0.5) {
@@ -64,6 +64,24 @@ approx('col e0', cm.values.e0, 20, 0);
 approx('col M0Ed', cm.values.M0Ed, 10, 0.1);
 approx('col M2', cm.values.M2, 8.03, 0.5);
 approx('col MEd', cm.values.MEd, 18.03, 0.6);
+
+// ---- Reinforcement provided vs required (beam example, phimain=20 nmain=3) ----
+const Asprov = areaProvided(20, 3);
+approx('beam Asprov', Asprov, 942.5, 0.5);
+const rc = reinforcementCheck({ Asreq: bf.values.Asreq, Asmin: mr.values.Asmin, Asprov });
+eq('beam reinf check pass', rc.checks[0].pass, true);
+approx('beam reinf util', rc.values.util, bf.values.Asreq / Asprov, 0.001);
+
+// ---- Bar spacing check (b=300, cnom=30, philink=10, phimain=20, nmain=3) ----
+const sc = barSpacingCheck({ b: 300, cnom: 30, philink: 10, phimain: 20, nmain: 3 });
+approx('beam bar clear spacing', sc.values.clear, 80, 0.1);
+eq('beam bar spacing pass', sc.checks[0].pass, true);
+
+// ---- Column reinforcement limits (NEd=500, fyd=434.78, Ac=90000, As=1256.6) ----
+const crc = columnReinfCheck({ NEd: 500, fyd: cs.values.fyd, Ac: cs.values.Ac, As: 1256.6 });
+approx('col AsminCol', crc.values.Asmin, 180, 1);
+approx('col AsmaxCol', crc.values.Asmax, 3600, 1);
+eq('col reinf check pass', crc.checks[0].pass, true);
 
 // ---- Anchorage (phi=20, fck=30, good bond) ----
 const an = anchorage({ phi: 20, fck: 30, fyk: 500, bond: 'good' });

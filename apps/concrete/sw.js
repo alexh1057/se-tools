@@ -1,6 +1,6 @@
 // Service worker template. The sync script fills in the cache name and the
 // precache list (placeholders below) per app. Cache-first for offline use.
-const CACHE_NAME = 'concrete-7039573f';
+const CACHE_NAME = 'concrete-d12d8fdf';
 const PRECACHE = [
   "./",
   "./app.js",
