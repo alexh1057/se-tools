@@ -123,3 +123,7 @@ button.btn.secondary { background: var(--surface-2); color: var(--text); border:
 .data th { color: var(--muted); font-weight: 500; position: sticky; top: 0; background: var(--surface); }
 
 .hint { color: var(--muted); font-size: 12px; margin: 4px 0 0; }
+
+/* Diagrams (analysis app) */
+.plot-wrap { margin: 6px 0 2px; }
+.plot { width: 100%; height: auto; display: block; }

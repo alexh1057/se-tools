@@ -120,3 +120,50 @@ export function fmt(v, numfmt = '0.00') {
   const dp = (numfmt.split('.')[1] || '').length;
   return v.toLocaleString(undefined, { minimumFractionDigits: dp, maximumFractionDigits: dp });
 }
+
+// ---- Diagrams --------------------------------------------------------------
+// Render a value-along-the-beam diagram (e.g. shear or moment) as an inline SVG
+// string, drawn relative to a horizontal beam axis. opts:
+//   { samples: {x:[], <key>:[]}, key, label, unit, span, color, flip }
+// `flip:true` plots positive values downward (UK BMD/tension-side convention).
+// Returns a DOM node (wrap an SVG string so it can be appended like other els).
+export function diagram({ samples, key, label, unit = '', span, color = 'var(--accent)', flip = false }) {
+  const W = 320, H = 130, padX = 14, padTop = 18, padBot = 22;
+  const xs = samples.x, ys = samples[key];
+  const x0 = padX, x1 = W - padX;
+  const sx = (x) => x0 + (x / span) * (x1 - x0);
+
+  const maxAbs = Math.max(1e-9, ...ys.map((v) => Math.abs(v)));
+  const plotTop = padTop, plotBot = H - padBot;
+  const axisY = (plotTop + plotBot) / 2;
+  const half = (plotBot - plotTop) / 2 - 2;
+  // Positive up by default; flip => positive down.
+  const sy = (v) => axisY - (flip ? -1 : 1) * (v / maxAbs) * half;
+
+  // Filled area between curve and the beam axis.
+  let d = `M ${sx(xs[0]).toFixed(1)} ${axisY.toFixed(1)}`;
+  for (let i = 0; i < xs.length; i++) d += ` L ${sx(xs[i]).toFixed(1)} ${sy(ys[i]).toFixed(1)}`;
+  d += ` L ${sx(xs[xs.length - 1]).toFixed(1)} ${axisY.toFixed(1)} Z`;
+
+  // Peak annotation.
+  let pIdx = 0;
+  for (let i = 1; i < ys.length; i++) if (Math.abs(ys[i]) > Math.abs(ys[pIdx])) pIdx = i;
+  const px = sx(xs[pIdx]), py = sy(ys[pIdx]);
+  const peakTxt = `${ys[pIdx].toLocaleString(undefined, { maximumFractionDigits: 2 })} ${unit}`.trim();
+  const labelAbove = ys[pIdx] >= 0 ? !flip : flip;
+  // Keep the peak label inside the box and clear of the title row.
+  const anchor = px < 40 ? 'start' : px > W - 40 ? 'end' : 'middle';
+  let ty = py + (labelAbove ? -5 : 13);
+  if (ty < 16) ty = py + 13; // would hit the title -> drop below the marker
+
+  const svg = `<svg class="plot" viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}" xmlns="http://www.w3.org/2000/svg">
+  <text x="${x0}" y="12" fill="var(--muted)" font-size="11">${label}</text>
+  <path d="${d}" fill="${color}" fill-opacity="0.22" stroke="${color}" stroke-width="1.5" stroke-linejoin="round"/>
+  <line x1="${x0}" y1="${axisY}" x2="${x1}" y2="${axisY}" stroke="var(--muted)" stroke-width="1.5"/>
+  <circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="2.5" fill="${color}"/>
+  <text x="${px.toFixed(1)}" y="${ty.toFixed(1)}" fill="var(--text)" font-size="11" font-weight="600" text-anchor="${anchor}">${peakTxt}</text>
+  <text x="${x0}" y="${H - 6}" fill="var(--muted)" font-size="10">0</text>
+  <text x="${x1}" y="${H - 6}" fill="var(--muted)" font-size="10" text-anchor="end">${span} m</text>
+</svg>`;
+  return el('div', { class: 'plot-wrap', html: svg });
+}

@@ -6,6 +6,7 @@
 import { beamFlexure, beamShear, minFlexReinf, columnSlenderness, columnMoment, anchorage, reinforcementCheck, barSpacingCheck, columnReinfCheck } from '../core/lib/ec2.js';
 import { convert } from '../core/lib/units.js';
 import { barArea, areaPerMetre, areaProvided, minLinkDiameter } from '../core/lib/rebar.js';
+import { simplySupportedBeam } from '../core/lib/analysis.js';
 
 let pass = 0, fail = 0;
 function approx(name, got, want, tol = 0.5) {
@@ -89,6 +90,46 @@ approx('anch fbd', an.values.fbd, 3.04, 0.05);
 approx('anch lbrqd', an.values.lbrqd, 714.8, 3);
 approx('anch lbd', an.values.lbd, 714.8, 3);
 approx('anch l0', an.values.l0, 1072.2, 5);
+
+// ---- Analysis: simply supported beam ----
+// EI consistent units for closed-form checks: E=210 GPa=210000 N/mm2, I=1e8 mm4.
+const E = 210, I = 1e8, EI = E * 1000 * I; // N.mm2
+
+// UDL: L=6 m, w=10 kN/m. Vmax=wL/2=30, Mmax=wL^2/8=45, delta=5wL^4/(384EI).
+const udl = simplySupportedBeam({ L: 6, loadType: 'udl', w: 10, E, I });
+approx('udl Vmax', udl.values.Vmax, 30, 0.01);
+approx('udl Mmax', udl.values.Mmax, 45, 0.05);
+approx('udl xMmax', udl.values.xMmax, 3, 0.05);
+{
+  const w = 10, L = 6000; // 10 kN/m = 10 N/mm; mm
+  const dExact = (5 * w * L ** 4) / (384 * EI);
+  approx('udl deflection (numeric vs 5wL^4/384EI)', Math.abs(udl.values.deflMax), dExact, 0.05);
+}
+
+// Central point: L=6, P=50. Vmax=P/2=25, Mmax=PL/4=75, delta=PL^3/(48EI).
+const cen = simplySupportedBeam({ L: 6, loadType: 'central', P: 50, E, I });
+approx('central Vmax', cen.values.Vmax, 25, 0.01);
+approx('central Mmax', cen.values.Mmax, 75, 0.05);
+{
+  const P = 50 * 1000, L = 6000;
+  const dExact = (P * L ** 3) / (48 * EI);
+  approx('central deflection (numeric vs PL^3/48EI)', Math.abs(cen.values.deflMax), dExact, 0.1);
+}
+
+// Offset point: L=6, P=50, a=2 (b=4). R1=Pb/L=33.33, R2=Pa/L=16.67, Mmax=Pab/L=66.67.
+const off = simplySupportedBeam({ L: 6, loadType: 'offset', P: 50, a: 2, E, I });
+approx('offset R1', off.values.R1, (50 * 4) / 6, 0.01);
+approx('offset R2', off.values.R2, (50 * 2) / 6, 0.01);
+approx('offset Mmax', off.values.Mmax, (50 * 2 * 4) / 6, 0.1);
+approx('offset xMmax', off.values.xMmax, 2, 0.05);
+{
+  // Deflection under the load = P a^2 b^2 / (3 EI L); compare numeric defl at x=a.
+  const P = 50 * 1000, a = 2000, b = 4000, L = 6000;
+  const dAtLoad = (P * a ** 2 * b ** 2) / (3 * EI * L);
+  const ia = off.samples.x.findIndex((x) => Math.abs(x - 2) < 1e-6);
+  eq('offset has sample at x=a', ia >= 0, true);
+  approx('offset deflection under load (numeric vs Pa^2b^2/3EIL)', Math.abs(off.samples.defl[ia]), dAtLoad, 0.05);
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

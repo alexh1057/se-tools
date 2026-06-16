@@ -1,0 +1,6 @@
+{
+  "name": "SE Analysis",
+  "shortName": "Analysis",
+  "description": "Offline structural analysis tools: simply supported beam shear, moment, deflection and diagrams.",
+  "icon": { "letter": "A", "bg": "#8957e5", "fg": "#ffffff" }
+}
