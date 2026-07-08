@@ -1,0 +1,77 @@
+/* Tedds-style calculation sheet (beamcalc app). Screen styles extend the dark
+   shared theme; the @media print block restyles the sheet as a white A4 calc
+   pad and hides the input form, buttons, header and tab bar. */
+
+.tsheet {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px;
+  margin: 0 0 12px;
+}
+
+.ts-head {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1fr;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+.ts-cell { padding: 6px 8px; border: 0.5px solid var(--border); min-width: 0; }
+.ts-cell .lab { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); }
+.ts-cell .val { font-size: 13px; overflow-wrap: anywhere; }
+
+.ts-title { margin: 0 0 10px; font-size: 15px; font-weight: 700; letter-spacing: 0.3px; }
+
+.ts-status { font-size: 15px; font-weight: 800; text-align: center; padding: 10px; border-radius: 8px; margin-bottom: 12px; }
+.ts-status.pass { color: var(--pass); background: rgba(46, 160, 67, 0.14); border: 1px solid var(--pass); }
+.ts-status.fail { color: var(--fail); background: rgba(248, 81, 73, 0.14); border: 1px solid var(--fail); }
+
+.ts-sec { margin: 0 0 16px; }
+.ts-sec-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; border-bottom: 1px solid var(--border); padding-bottom: 4px; margin-bottom: 8px; }
+.ts-sec-head h3 { margin: 0; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: var(--accent); }
+
+.tl { display: grid; grid-template-columns: 1fr 86px; gap: 10px; padding: 3px 0; }
+.tl-body { min-width: 0; }
+.tl-desc { display: block; color: var(--muted); font-size: 12px; }
+.tl-expr { display: block; font-size: 13px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.tl-expr b { color: #58a6ff; }
+.tl-ref { font-size: 10.5px; color: var(--muted); font-style: italic; text-align: right; }
+.tl-check { font-size: 13px; font-weight: 700; padding: 6px 8px; border-radius: 6px; }
+.tl-check.pass { color: var(--pass); background: rgba(46, 160, 67, 0.12); }
+.tl-check.fail { color: var(--fail); background: rgba(248, 81, 73, 0.12); }
+.tl-note { color: var(--muted); font-size: 12px; margin: 4px 0; }
+
+/* Point-load input rows */
+.ptrow { display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 8px; align-items: start; }
+.ptrow .field { margin-bottom: 8px; min-width: 0; }
+.ptrow .field-units { min-width: 24px; }
+.ptrow .btn-remove {
+  min-height: var(--tap); margin-top: 21px; padding: 0 12px;
+  background: var(--surface-2); color: var(--fail);
+  border: 1px solid var(--border); border-radius: 10px; font-size: 14px;
+}
+@media (max-width: 480px) {
+  .ptrow { grid-template-columns: 1fr 1fr; }
+  .ptrow .btn-remove { justify-self: stretch; }
+}
+
+/* Print: white A4 calc-pad look, sheet only. */
+@media print {
+  :root {
+    --bg: #fff; --surface: #fff; --surface-2: #fff;
+    --text: #000; --muted: #444; --accent: #000;
+    --border: #999; --pass: #0a6b24; --fail: #b00020;
+  }
+  body { background: #fff; color: #000; font-size: 12px; }
+  .app-header, .tabbar, .no-print, button { display: none !important; }
+  #app { max-width: none; }
+  .view { padding: 0; overflow: visible; }
+  .tsheet { border: none; border-radius: 0; padding: 0; }
+  .tl-expr b { color: #000; }
+  .ts-status.pass, .tl-check.pass { background: none; }
+  .ts-status.fail, .tl-check.fail { background: none; }
+  .ts-sec { break-inside: avoid-page; }
+  .card { border: none; padding: 0; }
+}

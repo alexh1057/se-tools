@@ -3,10 +3,10 @@
 // hand-calculated expected values using the same default inputs as the Python
 // examples in examples/rc_beam and examples/rc_column. Run: node pwa/test/run.mjs
 
-import { beamFlexure, beamShear, minFlexReinf, columnSlenderness, columnMoment, anchorage, reinforcementCheck, barSpacingCheck, columnReinfCheck } from '../core/lib/ec2.js';
+import { beamFlexure, beamShear, minFlexReinf, columnSlenderness, columnMoment, anchorage, reinforcementCheck, barSpacingCheck, columnReinfCheck, beamMomentCapacity, spanDepthCheck, crackControlSpacing } from '../core/lib/ec2.js';
 import { convert } from '../core/lib/units.js';
 import { barArea, areaPerMetre, areaProvided, minLinkDiameter } from '../core/lib/rebar.js';
-import { simplySupportedBeam } from '../core/lib/analysis.js';
+import { simplySupportedBeam, ssBeamCombined } from '../core/lib/analysis.js';
 
 let pass = 0, fail = 0;
 function approx(name, got, want, tol = 0.5) {
@@ -130,6 +130,60 @@ approx('offset xMmax', off.values.xMmax, 2, 0.05);
   eq('offset has sample at x=a', ia >= 0, true);
   approx('offset deflection under load (numeric vs Pa^2b^2/3EIL)', Math.abs(off.samples.defl[ia]), dAtLoad, 0.05);
 }
+
+// ---- Analysis: combined load set (superposition) ----
+// UDL w=10 + central P=50 on L=6: R=30+25=55, Mmax=45+75=120 at midspan.
+const comb = ssBeamCombined({ L: 6, w: 10, points: [{ P: 50, a: 3 }] });
+approx('combined R1', comb.values.R1, 55, 0.01);
+approx('combined R2', comb.values.R2, 55, 0.01);
+approx('combined Vmax', comb.values.Vmax, 55, 0.01);
+approx('combined Mmax', comb.values.Mmax, 120, 0.05);
+approx('combined xMmax', comb.values.xMmax, 3, 0.05);
+// Points only (offset closed form): P=50 at a=2 on L=6.
+const comb2 = ssBeamCombined({ L: 6, points: [{ P: 50, a: 2 }] });
+approx('combined-pt R1', comb2.values.R1, (50 * 4) / 6, 0.01);
+approx('combined-pt R2', comb2.values.R2, (50 * 2) / 6, 0.01);
+approx('combined-pt Mmax', comb2.values.Mmax, (50 * 2 * 4) / 6, 0.05);
+approx('combined-pt xMmax', comb2.values.xMmax, 2, 0.01);
+
+// ---- Shear: max link spacing 0.75d ----
+approx('shear slmax', bs.values.slmax, 0.75 * 450, 0.01);
+eq('shear slink<=slmax pass', bs.checks[4].pass, true);
+
+// ---- Moment capacity (beam example: 3H20, fck=32, b=300, d=450) ----
+// Fs = 942.48*434.78 = 409773 N; x = Fs/(0.8*300*18.133) = 94.2 mm;
+// z = 450-0.4*94.2 = 412.3 mm; MRd = 169.0 kNm.
+const cap = beamMomentCapacity({ b: 300, d: 450, fck: 32, fyk: 500, Asprov, MEd: 150 });
+approx('capacity x', cap.values.x, 94.16, 0.1);
+approx('capacity z', cap.values.z, 412.34, 0.2);
+approx('capacity MRd', cap.values.MRd, 168.97, 0.3);
+eq('capacity check pass', cap.checks[0].pass, true);
+
+// ---- Span/depth deflection check (Exp 7.16b branch: rho > rho0) ----
+// fck=32: rho0=0.005657; Asreq=827.4 -> rho=0.006129; basic=18.83;
+// F3=942.5/827.4=1.139 -> allow=21.45; actual=6000/450=13.33.
+const sd = spanDepthCheck({ leff: 6, b: 300, d: 450, fck: 32, Asreq: bf.values.Asreq, Asprov });
+approx('spanDepth rho0', sd.values.rho0, 0.005657, 0.00001);
+approx('spanDepth basic', sd.values.basic, 18.83, 0.05);
+approx('spanDepth allow', sd.values.ldAllow, 21.45, 0.05);
+approx('spanDepth actual', sd.values.ldActual, 13.333, 0.01);
+eq('spanDepth pass', sd.values.pass, true);
+// Exp 7.16a branch (rho <= rho0): Asreq=400 -> rho=0.002963, basic=42.89, F3 capped at 1.5.
+const sd2 = spanDepthCheck({ leff: 6, b: 300, d: 450, fck: 32, Asreq: 400, Asprov: 700 });
+approx('spanDepth 7.16a basic', sd2.values.basic, 42.89, 0.3);
+approx('spanDepth F3 cap', sd2.values.F3, 1.5, 0.001);
+
+// ---- Crack control spacing (Table 7.3N interpolation) ----
+// sigma_s = 434.78*1.0*(Mqp/MEd); Mqp/MEd = 0.506 -> sigma_s = 220 -> smax = 225.
+const cc = crackControlSpacing({ fyk: 500, Asreq: 1000, Asprov: 1000, Mqp: 0.506, MEd: 1, sbar: 100 });
+approx('crack sigmas', cc.values.sigmas, 220, 0.1);
+approx('crack smax interp', cc.values.smax, 225, 0.5);
+eq('crack pass', cc.values.pass, true);
+const ccLo = crackControlSpacing({ fyk: 500, Asreq: 1000, Asprov: 1000, Mqp: 0.2, MEd: 1, sbar: 290 });
+approx('crack smax floor', ccLo.values.smax, 300, 0.01); // sigma_s = 87 < 160 -> 300 mm
+const ccHi = crackControlSpacing({ fyk: 500, Asreq: 1000, Asprov: 1000, Mqp: 1, MEd: 1, sbar: 100 });
+approx('crack smax ceil', ccHi.values.smax, 50, 0.01); // sigma_s = 434.8 > 360 -> 50 mm
+eq('crack fail when spacing too large', ccHi.values.pass, false);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -1,0 +1,6 @@
+{
+  "name": "RC Beam Design",
+  "shortName": "Beam",
+  "description": "Tedds-style RC beam calculation document: load analysis, flexure, shear, deflection and crack control to EC2 (BS EN 1992-1-1, UK NA).",
+  "icon": { "letter": "B", "bg": "#bf5b16", "fg": "#ffffff" }
+}

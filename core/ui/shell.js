@@ -76,6 +76,23 @@ export function numberField(spec, state, onInput) {
   ]);
 }
 
+// A labelled free-text input row. spec: { key, label, value, placeholder }.
+export function textField(spec, state, onInput) {
+  const input = el('input', {
+    type: 'text',
+    value: state[spec.key] ?? spec.value ?? '',
+    placeholder: spec.placeholder || null,
+    oninput: (e) => {
+      state[spec.key] = e.target.value;
+      onInput && onInput();
+    },
+  });
+  return el('label', { class: 'field' }, [
+    el('span', { class: 'field-label' }, spec.label),
+    el('span', { class: 'field-input' }, input),
+  ]);
+}
+
 export function selectField(spec, state, onInput) {
   const select = el('select', {
     onchange: (e) => {
