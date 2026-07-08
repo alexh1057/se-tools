@@ -1,13 +1,20 @@
 # Structural-engineering PWA suite
 
 A set of small, **separate, offline-capable Progressive Web Apps** (one per domain),
-each installable to a phone home screen. v1 ships two apps:
+each installable to a phone home screen. The suite currently ships:
 
 - **`apps/concrete/`** — EC2 (BS EN 1992-1-1, UK NA) preliminary RC design: beam, column,
   slab/wall, and anchorage/lap lengths. Each sizing page ends with a "still to do" checklist
   and can export its inputs + results as JSON.
 - **`apps/lookups/`** — unit converter, bar tables, concrete/steel material properties, and
   cover/exposure & spacing reference data.
+- **`apps/analysis/`** — simply supported beam analysis: reactions, SFD/BMD diagrams and
+  deflection for UDL / point loads.
+- **`apps/beamcalc/`** — Tedds-style RC beam calculation document: EC0 load combinations
+  (UDL + point loads, optional self-weight), elastic analysis with diagrams, then ULS
+  flexure & shear, SLS deflection (span/depth, Cl. 7.4.2) and crack control (Table 7.3N)
+  to EC2 — rendered as a flowing calc sheet with clause references in the margin,
+  PASS/FAIL banners, a project-info header, and a print (A4) / JSON export.
 
 Steel, connections, analysis, etc. can be added later as new folders under `apps/` on the
 same platform.

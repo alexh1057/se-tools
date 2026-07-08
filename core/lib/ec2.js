@@ -153,9 +153,10 @@ export function beamShear(inp) {
   const VRdmax = (b * zv * v1 * cp.fcd) / (cot + tan) / 1000;
   const rhowmin = (0.08 * Math.sqrt(fck)) / fyk;
   const rhow = Asw / (slink * b);
+  const slmax = 0.75 * d;
 
   const linksRequired = VEd > VRdc;
-  const values = { CRdc, k, rhol, vmin, VRdc, Asw, fywd, zv, VRds, v1, VRdmax, rhowmin, rhow, linksRequired };
+  const values = { CRdc, k, rhol, vmin, VRdc, Asw, fywd, zv, VRds, v1, VRdmax, rhowmin, rhow, slmax, linksRequired };
   const records = [
     rec('VRdc', 'Shear resistance w/o links, VRd,c', 'V_Rd,c', VRdc, 'kN', { ref: 'EC2 Cl. 6.2.2', numfmt: '0.0' }),
     rec('Asw', 'Link area, Asw = nlegs.pi.philink^2/4', 'A_sw', Asw, 'mm2', { numfmt: '0.0' }),
@@ -163,6 +164,7 @@ export function beamShear(inp) {
     rec('VRdmax', 'Max shear (strut crushing), VRd,max', 'V_Rd,max', VRdmax, 'kN', { ref: 'EC2 Cl. 6.2.3', numfmt: '0.0' }),
     rec('rhowmin', 'Min shear reinf ratio, rho_w,min = 0.08.sqrt(fck)/fyk', 'rho_w,min', rhowmin, '-', { ref: 'EC2 Cl. 9.2.2', numfmt: '0.0000' }),
     rec('rhow', 'Provided shear reinf ratio, rho_w = Asw/(s.b)', 'rho_w', rhow, '-', { numfmt: '0.0000' }),
+    rec('slmax', 'Max longitudinal link spacing, sl,max = 0.75.d', 's_l,max', slmax, 'mm', { ref: 'EC2 Cl. 9.2.2(6)', numfmt: '0' }),
   ];
   const checks = [
     check(true, linksRequired
@@ -177,6 +179,9 @@ export function beamShear(inp) {
     check(rhow >= rhowmin, rhow >= rhowmin
       ? 'PASS - Minimum shear reinforcement satisfied (rho_w >= rho_w,min)'
       : 'FAIL - rho_w < rho_w,min: reduce link spacing or increase diameter'),
+    check(slink <= slmax, slink <= slmax
+      ? `PASS - Link spacing (${slink.toFixed(0)} mm) <= sl,max = 0.75d (${slmax.toFixed(0)} mm)`
+      : `FAIL - Link spacing (${slink.toFixed(0)} mm) > sl,max = 0.75d (${slmax.toFixed(0)} mm); reduce spacing`),
   ];
   return { values, records, checks };
 }
@@ -325,4 +330,121 @@ export function anchorage(inp) {
     rec('l0', 'Design lap length, l0 >= l0,min', 'l_0', l0, 'mm', { ref: 'EC2 Cl. 8.7.3', numfmt: '0' }),
   ];
   return { values, records, checks: [] };
+}
+
+// ---------------------------------------------------------------------------
+// Moment capacity of a singly reinforced rectangular section from the tension
+// steel actually provided (rectangular stress block, lambda = 0.8, steel at
+// yield). Inputs: b, d (mm), fck, fyk, Asprov (mm2). Optional MEd (kNm) to
+// generate the MEd <= MRd check.
+// ---------------------------------------------------------------------------
+export function beamMomentCapacity(inp) {
+  const { b, d, fck, fyk = 500, Asprov, MEd = null, gammaC = GAMMA_C, gammaS = GAMMA_S, alphaCC = 0.85 } = inp;
+  const cp = concreteProps(fck, { gammaC, alphaCC });
+  const sp = steelProps({ fyk, gammaS });
+
+  const Fs = Asprov * sp.fyd;              // steel force at yield, N
+  const x = Fs / (0.8 * b * cp.fcd);       // neutral axis from equilibrium
+  const z = Math.min(d - 0.4 * x, 0.95 * d);
+  const MRd = (Fs * z) / 1e6;
+
+  const values = { Fs, x, z, MRd };
+  const records = [
+    rec('xprov', 'Neutral axis with As,prov, x = As,prov.fyd/(0.8.b.fcd)', 'x', x, 'mm', { numfmt: '0.0' }),
+    rec('zprov', 'Lever arm with As,prov, z = MIN(d-0.4x, 0.95d)', 'z', z, 'mm', { numfmt: '0.0' }),
+    rec('MRd', 'Moment capacity, MRd = As,prov.fyd.z', 'M_Rd', MRd, 'kNm', { ref: 'EC2 Cl. 6.1', style: 'output', numfmt: '0.0' }),
+  ];
+  const checks = [];
+  if (MEd != null) {
+    checks.push(check(MEd <= MRd, MEd <= MRd
+      ? `PASS - Moment capacity: MEd (${MEd.toFixed(1)} kNm) <= MRd (${MRd.toFixed(1)} kNm); util = ${(MEd / MRd).toFixed(2)}`
+      : `FAIL - MEd (${MEd.toFixed(1)} kNm) > MRd (${MRd.toFixed(1)} kNm); increase section or reinforcement`));
+  }
+  return { values, records, checks };
+}
+
+// ---------------------------------------------------------------------------
+// Deflection control by span-to-depth ratio, EC2 Cl. 7.4.2 (Exp 7.16a/b), with
+// the service-stress modification factor 310/sigma_s taken as As,prov/As,req
+// <= 1.5 (UK NA to Cl. 7.4.2(2)).
+// Inputs: leff (m), b, d (mm), fck, Asreq, Asprov (mm2). Optional:
+//   K       structural system factor (Table 7.4N; 1.0 simply supported)
+//   F1      flanged-section factor (1.0 rectangular)
+//   brittle beam supports brittle partitions -> F2 = 7/leff for leff > 7 m
+//   rho2    compression reinforcement ratio rho' (0 if singly reinforced)
+// ---------------------------------------------------------------------------
+export function spanDepthCheck(inp) {
+  const { leff, b, d, fck, Asreq, Asprov, K = 1.0, F1 = 1.0, brittle = false, rho2 = 0 } = inp;
+  const rho = Math.max(Asreq, 1) / (b * d);
+  const rho0 = Math.sqrt(fck) / 1000;
+  const rt = Math.sqrt(fck);
+  const lightlyReinforced = rho <= rho0;
+  const basic = lightlyReinforced
+    ? K * (11 + (1.5 * rt * rho0) / rho + 3.2 * rt * Math.pow(rho0 / rho - 1, 1.5)) // Exp 7.16a
+    : K * (11 + (1.5 * rt * rho0) / (rho - rho2) + (rt / 12) * Math.sqrt(rho2 / rho0)); // Exp 7.16b
+  const F2 = brittle && leff > 7 ? 7 / leff : 1.0;
+  const F3 = Math.min(Asprov / Math.max(Asreq, 1), 1.5);
+  const ldAllow = basic * F1 * F2 * F3;
+  const ldActual = (leff * 1000) / d;
+  const pass = ldActual <= ldAllow;
+
+  const values = { rho, rho0, lightlyReinforced, basic, F1, F2, F3, ldAllow, ldActual, pass };
+  const records = [
+    rec('rho', 'Required tension reinforcement ratio, rho = As,req/(b.d)', 'rho', rho, '-', { ref: 'EC2 Cl. 7.4.2', numfmt: '0.0000' }),
+    rec('rho0', 'Reference reinforcement ratio, rho_0 = sqrt(fck).1e-3', 'rho_0', rho0, '-', { numfmt: '0.0000' }),
+    rec('ldBasic', `Basic span/depth ratio, Exp 7.16${lightlyReinforced ? 'a' : 'b'} (K = ${K})`, 'l/d_basic', basic, '-', { ref: 'EC2 Exp 7.16', numfmt: '0.0' }),
+    rec('F3', 'Modification factor, F3 = MIN(As,prov/As,req, 1.5)', 'F3', F3, '-', { ref: 'UK NA Cl. 7.4.2(2)', numfmt: '0.00' }),
+    rec('ldAllow', 'Allowable span/depth, (l/d)allow = basic.F1.F2.F3', '(l/d)_allow', ldAllow, '-', { numfmt: '0.0' }),
+    rec('ldActual', 'Actual span/depth, (l/d)actual = leff/d', '(l/d)_actual', ldActual, '-', { numfmt: '0.0' }),
+  ];
+  const checks = [
+    check(pass, pass
+      ? `PASS - Deflection: actual span/depth (${ldActual.toFixed(1)}) <= allowable (${ldAllow.toFixed(1)}); util = ${(ldActual / ldAllow).toFixed(2)}`
+      : `FAIL - Deflection: actual span/depth (${ldActual.toFixed(1)}) > allowable (${ldAllow.toFixed(1)}); increase d or As,prov, or calculate deflection directly`),
+  ];
+  return { values, records, checks };
+}
+
+// ---------------------------------------------------------------------------
+// Crack control without direct calculation, EC2 Cl. 7.3.3 / Table 7.3N
+// (wk = 0.3 mm, max bar spacing route). Service steel stress estimated as
+// sigma_s = fyd.(As,req/As,prov).(Mqp/MEd), i.e. yield stress scaled by the
+// reinforcement margin and the quasi-permanent/ULS moment ratio.
+// Inputs: Asreq, Asprov (mm2), Mqp, MEd (kNm), sbar (actual bar c/c spacing,
+// mm; null when a single bar). Optional fyk, gammaS.
+// ---------------------------------------------------------------------------
+export function crackControlSpacing(inp) {
+  const { fyk = 500, gammaS = GAMMA_S, Asreq, Asprov, Mqp, MEd, sbar = null } = inp;
+  const fyd = fyk / gammaS;
+  const sigmas = MEd > 0 ? fyd * (Asreq / Math.max(Asprov, 1)) * (Mqp / MEd) : 0;
+
+  // Table 7.3N, wk = 0.3 mm: [sigma_s (N/mm2), max bar spacing (mm)].
+  const T = [[160, 300], [200, 250], [240, 200], [280, 150], [320, 100], [360, 50]];
+  let smax = T[T.length - 1][1];
+  if (sigmas <= T[0][0]) smax = T[0][1];
+  else if (sigmas < T[T.length - 1][0]) {
+    for (let i = 1; i < T.length; i++) {
+      if (sigmas <= T[i][0]) {
+        const [s0, m0] = T[i - 1];
+        const [s1, m1] = T[i];
+        smax = m0 + ((sigmas - s0) / (s1 - s0)) * (m1 - m0);
+        break;
+      }
+    }
+  }
+  const pass = sbar == null ? true : sbar <= smax;
+
+  const values = { sigmas, smax, pass };
+  const records = [
+    rec('sigmas', 'Service steel stress, sigma_s = fyd.(As,req/As,prov).(Mqp/MEd)', 'sigma_s', sigmas, 'N/mm2', { ref: 'EC2 Cl. 7.3.3', numfmt: '0.0' }),
+    rec('smaxCrack', 'Max bar spacing for wk = 0.3 mm (Table 7.3N)', 's_max', smax, 'mm', { ref: 'EC2 Table 7.3N', numfmt: '0' }),
+  ];
+  const checks = [
+    check(pass, sbar == null
+      ? `Crack control: single bar in layer - spacing limit (${smax.toFixed(0)} mm at sigma_s = ${sigmas.toFixed(0)} N/mm2) not applicable`
+      : pass
+        ? `PASS - Crack control: bar spacing (${sbar.toFixed(0)} mm) <= max spacing (${smax.toFixed(0)} mm) for sigma_s = ${sigmas.toFixed(0)} N/mm2`
+        : `FAIL - Crack control: bar spacing (${sbar.toFixed(0)} mm) > max spacing (${smax.toFixed(0)} mm) for sigma_s = ${sigmas.toFixed(0)} N/mm2; add bars or reduce stress`),
+  ];
+  return { values, records, checks };
 }

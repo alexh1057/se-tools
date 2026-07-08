@@ -77,6 +77,39 @@ function peak(arr) {
   return { idx, value: arr[idx] };
 }
 
+// ---------------------------------------------------------------------------
+// Simply supported beam under a combined load set: a full-span UDL w (kN/m)
+// plus any number of point loads [{ P (kN), a (m) }], by superposition.
+// Used for factored load combinations (ULS / SLS) in the beam design app.
+// Deflection is not computed here - the design apps check deflection via the
+// EC2 span/depth method, which accounts for cracked-section behaviour.
+export function ssBeamCombined(inp) {
+  const { L, w = 0, points = [] } = inp;
+  if (!(L > 0)) throw new Error('Span L must be greater than 0');
+  for (const p of points) {
+    if (!(p.a > 0 && p.a < L)) throw new Error(`Point load position a = ${p.a} m must lie within the span (0 < a < ${L} m)`);
+  }
+  const xs = stations(L, points.map((p) => p.a));
+  const R1 = (w * L) / 2 + points.reduce((s, p) => s + (p.P * (L - p.a)) / L, 0);
+  const R2 = (w * L) / 2 + points.reduce((s, p) => s + (p.P * p.a) / L, 0);
+  const vAt = (x) => R1 - w * x - points.reduce((s, p) => s + (x > p.a ? p.P : 0), 0);
+  const mAt = (x) => R1 * x - (w * x * x) / 2 - points.reduce((s, p) => s + (x > p.a ? p.P * (x - p.a) : 0), 0);
+  const V = xs.map(vAt);
+  const M = xs.map(mAt);
+  const vPeak = peak(V);
+  const mPeak = peak(M);
+
+  const values = { R1, R2, Vmax: Math.abs(vPeak.value), Mmax: mPeak.value, xMmax: xs[mPeak.idx] };
+  const records = [
+    rec('R1', 'Left support reaction', 'R_A', R1, 'kN', { numfmt: '0.00' }),
+    rec('R2', 'Right support reaction', 'R_B', R2, 'kN', { numfmt: '0.00' }),
+    rec('Vmax', 'Maximum shear force (magnitude)', 'V_max', Math.abs(vPeak.value), 'kN', { numfmt: '0.00' }),
+    rec('Mmax', 'Maximum bending moment', 'M_max', mPeak.value, 'kNm', { numfmt: '0.00' }),
+    rec('xMmax', 'Location of M_max from left support', 'x_Mmax', xs[mPeak.idx], 'm', { numfmt: '0.000' }),
+  ];
+  return { values, records, checks: [], samples: { x: xs, V, M } };
+}
+
 // Main entry point. inp: { L, loadType, w, P, a, E (GPa), I (mm4) }.
 export function simplySupportedBeam(inp) {
   const { L, loadType, E, I } = inp;
